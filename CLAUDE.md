@@ -180,6 +180,16 @@ the page context with the bundle's key; referrer restrictions pass there).
   answered with "can't read these yet". Local demo only: the snapshot week
   is in the past, so the dev proxy borrows their next not-yet-started week
   (`demoShiftDays` / `realSlots`) — that code never runs in a deployed build.
+- **iPhone home-screen app** (Dec 2026, first outside user reported a stuck
+  pop-up): the status bar style is `default`, not `black-translucent` — the
+  translucent one put the page under the clock and made iOS report a
+  viewport short by the status bar's height (dead band at the bottom; a
+  known WebKit quirk that varies by iOS version). iOS reads the style when
+  the icon is added, so icons added before v0.12.4 keep the old behaviour
+  until re-added. All layers pad by `--safe-top` / `--safe-bottom`
+  (styles.css). Connections ends with a diagnostics line (version, screen
+  vs page size, vh/dvh, insets) — ask for a screenshot of it before
+  guessing at a phone layout bug; this cannot be reproduced in the pane.
 - The map stays mounted behind the calendar (`hidden` + `visible` prop) so a
   searched place, spots and zoom survive view switches — for everyone, not
   just ghost mode. A hidden Leaflet map needs `invalidateSize` and a deferred

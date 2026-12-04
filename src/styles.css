@@ -39,15 +39,16 @@ a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Added to the iPhone home screen, Laze runs full-screen: the page reaches
-   under the status bar / Dynamic Island and the home indicator. Keep every
-   control out of those strips (they are 0 in a normal browser tab), and paint
-   the top one dark so the white clock stays readable. */
+/* Added to the iPhone home screen, Laze runs full-screen and the page can
+   reach under the home indicator — and, for icons added while the status bar
+   was "black-translucent" (before v0.12.4), under the clock too. Keep every
+   control out of those strips (they are 0 in a normal browser tab); the top
+   one continues the header's white. */
 :root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
 .app {
   display: flex; flex-direction: column; height: 100%; height: 100dvh;
   padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);
-  background: linear-gradient(#1c1e21, #1c1e21) top / 100% var(--safe-top) no-repeat;
+  background: linear-gradient(var(--surface), var(--surface)) top / 100% var(--safe-top) no-repeat;
 }
 
 /* ---------- top bar ---------- */

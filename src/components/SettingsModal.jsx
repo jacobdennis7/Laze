@@ -7,6 +7,27 @@ import { testRoutesKey } from '../lib/routes.js';
 import { getPlaces, setBaseGeo, setVirtualDefault, addFavoriteGeo, removeFavorite } from '../lib/prefs.js';
 import AddressInput from './AddressInput.jsx';
 
+// What this device reports about itself — one screenshot of this line answers
+// "which version are you on?" and most "the layout looks wrong on my phone"
+// questions (screen vs. page size, and the notch / home-indicator insets).
+function Diagnostics() {
+  const probe = (h) => {
+    const el = document.createElement('div');
+    el.style.cssText = `position:fixed;top:0;left:0;width:0;height:${h};visibility:hidden;pointer-events:none`;
+    document.body.appendChild(el);
+    const v = Math.round(el.getBoundingClientRect().height);
+    el.remove();
+    return v;
+  };
+  const inset = (side) => probe(`env(safe-area-inset-${side}, 0px)`);
+  const installed = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  return (
+    <div style={{ marginTop: 16, fontSize: 11, color: 'var(--muted)', lineHeight: 1.5, wordBreak: 'break-word' }}>
+      Laze v{__APP_VERSION__} · {installed ? 'home-screen app' : 'browser tab'} · screen {window.screen.width}×{window.screen.height} · page {window.innerWidth}×{window.innerHeight} · vh {probe('100vh')} · dvh {probe('100dvh')} · insets {inset('top')}/{inset('bottom')}
+    </div>
+  );
+}
+
 function BaseField({ kind, label, placeholder }) {
   const [, force] = useState(0);
   const cur = getPlaces()[kind];
@@ -329,6 +350,7 @@ export default function SettingsModal({ onClose, onSync }) {
                 Tokens stay in this browser; scope is read-only.
               </div>
             )}
+            <Diagnostics />
           </div>
         </div>
       </div>
