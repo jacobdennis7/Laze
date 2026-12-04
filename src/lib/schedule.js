@@ -2,7 +2,7 @@ import { VENUES, LODGING, HOME } from '../data/events.js';
 import { getEvents, loadSettings } from './store.js';
 import { liveMinutes } from './routes.js';
 import { resolvePlacement, getPlaces, getOverride, getPlacement } from './prefs.js';
-import { toEpoch, eachDay } from './time.js';
+import { toEpoch, eachDay, addDays } from './time.js';
 import { travelMinutes, venueOf, bestMode, haversineKm, FAR_KM, intercityMinutes } from './geo.js';
 
 // Where an event effectively happens: its real venue, or — for virtual meetings —
@@ -337,9 +337,9 @@ export function freeWindows(start, end, { minMinutes = 45, dayStart = null, dayE
       })
       .sort((a, b) => a.s - b.s);
 
-    // Build the day's local window using the first event's offset, else default PT/ET by city guess
-    const sample = evs[0]?.start || `${day}T12:00:00-07:00`;
-    const offset = sample.slice(-6);
+    // The day's hours are local to wherever its first event is; an empty day
+    // borrows from its neighbours (see emptyDayOffset).
+    const offset = OFFSET_RE.test(evs[0]?.start || '') ? evs[0].start.slice(-6) : emptyDayOffset(day);
     const dayStartEpoch = toEpoch(`${day}T${String(Math.floor(dayStart / 60)).padStart(2, '0')}:${String(dayStart % 60).padStart(2, '0')}:00${offset}`);
     const dayEndEpoch = toEpoch(`${day}T${String(Math.floor(dayEnd / 60)).padStart(2, '0')}:${String(dayEnd % 60).padStart(2, '0')}:00${offset}`);
 
@@ -369,6 +369,31 @@ export function freeWindows(start, end, { minMinutes = 45, dayStart = null, dayE
     }
   }
   return out;
+}
+
+// The UTC offset a day with no events is shown in. If the nearest day that
+// has events is somewhere else (a trip), you are probably still there; when
+// it matches this device, use the device's offset for the day itself so a
+// daylight-saving change in between is respected. (This was a fixed -07:00,
+// which put an East-coaster's empty Saturday two or three hours out — fatal
+// once those hours are matched against someone's booking page.)
+const OFFSET_RE = /[+-]\d{2}:\d{2}$/;
+function deviceOffsetOn(day) {
+  const mins = -new Date(`${day}T12:00:00`).getTimezoneOffset();
+  const a = Math.abs(mins);
+  return `${mins < 0 ? '-' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+}
+function emptyDayOffset(day) {
+  for (let d = 1; d <= 7; d++) {
+    for (const n of [-d, d]) {
+      const other = addDays(day, n);
+      const ev = eventsForDay(other).find((e) => !e.tentative && OFFSET_RE.test(e.start || ''));
+      if (!ev) continue;
+      const theirs = ev.start.slice(-6);
+      return theirs === deviceOffsetOn(other) ? deviceOffsetOn(day) : theirs;
+    }
+  }
+  return deviceOffsetOn(day);
 }
 
 function mkWindow(day, s, e, before, after, offset) {
