@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { loadSettings, saveSettings, getState, resetToSnapshot } from '../lib/store.js';
-import { connect, listCalendars, isConnected, serverAuthEnabled, serverLogin } from '../lib/google.js';
+import { connect, listCalendars, isConnected, serverAuthEnabled, serverLogin, serverLogout } from '../lib/google.js';
+import { resetIdentity, track } from '../lib/analytics.js';
 import { testRoutesKey } from '../lib/routes.js';
 import { getPlaces, setBaseGeo, setVirtualDefault, addFavoriteGeo, removeFavorite } from '../lib/prefs.js';
 import AddressInput from './AddressInput.jsx';
@@ -117,6 +118,18 @@ export default function SettingsModal({ onClose, onSync }) {
     const next = { ...s, ...patch };
     setS(next);
     saveSettings(next);
+  }
+
+  // Ends the saved sign-in (the session cookie), not just the synced copy:
+  // "Clear synced data" alone leaves the session, so the next sync signs
+  // straight back in. Reloading returns the app to its not-connected start.
+  async function signOut() {
+    setBusy(true);
+    track('signed_out');
+    await serverLogout();
+    resetIdentity();
+    resetToSnapshot();
+    window.location.assign('/');
   }
 
   async function doConnect() {
@@ -265,6 +278,11 @@ export default function SettingsModal({ onClose, onSync }) {
               {st.source === 'live' && (
                 <button className="pill-btn" onClick={resetToSnapshot}>
                   {HAS_APP_CREDS ? 'Clear synced data' : 'Back to snapshot'}
+                </button>
+              )}
+              {serverAuthEnabled && (isConnected() || st.source === 'live') && (
+                <button className="pill-btn" onClick={signOut} disabled={busy} title="Disconnects Google on this device and clears the synced calendar">
+                  Sign out
                 </button>
               )}
             </div>

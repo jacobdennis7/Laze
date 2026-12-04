@@ -67,3 +67,9 @@ export function identify(email, props) {
   }
   load().then((p) => p && p.identify(email, { email, ...props }));
 }
+
+// Signing out: stop attributing this browser's events to the person who just
+// left (the next sign-in identifies afresh).
+export function resetIdentity() {
+  if (client) client.reset();
+}
