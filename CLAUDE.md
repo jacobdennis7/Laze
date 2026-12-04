@@ -190,6 +190,14 @@ the page context with the bundle's key; referrer restrictions pass there).
   (styles.css). Connections ends with a diagnostics line (version, screen
   vs page size, vh/dvh, insets) — ask for a screenshot of it before
   guessing at a phone layout bug; this cannot be reproduced in the pane.
+  Confirmed on Jacob's phone (v0.12.5, iOS 26-era): `screen 402×874 · page
+  402×812 · vh 874 · dvh 812 · insets 0/34` — the page starts below the
+  status bar and the layout is right (note `vh` is 62pt too tall there;
+  size by `dvh`). What remains is a soft white fade over the first header
+  row: iOS 26's own "scroll edge effect" under the status bar. No CSS or
+  meta tag turns it off for a home-screen web app; a native wrapper can
+  (`scrollView.topEdgeEffect.isHidden`) — one more reason for the Capacitor
+  build. Don't spend more iterations on it from the web side.
 - The map stays mounted behind the calendar (`hidden` + `visible` prop) so a
   searched place, spots and zoom survive view switches — for everyone, not
   just ghost mode. A hidden Leaflet map needs `invalidateSize` and a deferred
