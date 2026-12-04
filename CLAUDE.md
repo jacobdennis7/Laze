@@ -154,8 +154,9 @@ the page context with the bundle's key; referrer restrictions pass there).
   carries a searched place along. Open questions: should holds block
   suggestions (they count as free today); travel-aware green and per-day
   detour ranking were planned, not built.
-- **Booking links in Suggest mode — branch `booking-ghost`, LOCAL ONLY, not
-  pushed (Dec 2026; Jacob is judging it first).** Paste a Calendly or cal.com
+- **Booking links in Suggest mode (v0.12.0, Dec 2026 — shipped for Jacob to
+  judge against his live calendar; revert the release commit if it
+  disappoints).** Paste a Calendly or cal.com
   link in the Suggest bar → `useGhost` fetches their open starts
   (`/api/booking`) and the green shrinks to times open on both calendars
   (their starts that fit inside `rankWindows` free time); the length locks to
