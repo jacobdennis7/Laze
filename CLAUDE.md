@@ -163,8 +163,9 @@ the page context with the bundle's key; referrer restrictions pass there).
   page ↗" deep-links to that slot. A slim blue bar marks "they're open,
   you're not". cal.com is read via `api.cal.com/v2/slots` (org subdomains
   and /team/ links handled) and its `?date=&month=&slot=` deep link is
-  verified. Not verified: a real Calendly link end to end in this mode and
-  Calendly's deep-link format (`/<user>/<event>/<ISO>?month=&date=`).
+  verified; so are Calendly's read and its deep link
+  (`/<user>/<event>/<ISO with offset>?month=&date=`), both against real
+  links. Not verified: any of it against Jacob's live calendar.
   Vimcal, Google Calendar booking pages, SavvyCal etc. are recognised and
   answered with "can't read these yet". Local demo only: the snapshot week
   is in the past, so the dev proxy borrows their next not-yet-started week
