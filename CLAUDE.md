@@ -18,8 +18,10 @@ Google OAuth app (branding + calendar.readonly scope both approved).
   `flags.js` (per-browser feature switches).
 - `api/` — Vercel functions: `auth/{login,callback,token,logout}.js`
   (authorization-code flow; refresh token AES-sealed in httpOnly cookie
-  `laze_session`, server stores NOTHING), `booking.js` (Calendly availability
-  proxy, allowlisted), `_lib/session.js`.
+  `laze_session`, server stores NOTHING), `booking.js` (Calendly + cal.com
+  availability proxy; only fixed provider hosts are fetched), `_lib/session.js`.
+  Vite has no function runner: the `dev-api` plugin in vite.config.js serves
+  `/api/booking` locally from the same handler.
 - Header wordmark: `src/components/Wordmark.jsx` — Jacob's own vector (Nov
   2026), path data copied verbatim, filled with `currentColor`.
   It is a link that resets the app to its opening state (`goHome` in
@@ -150,16 +152,29 @@ the page context with the bundle's key; referrer restrictions pass there).
   map/itinerary show it as a proposed stop in that day's route. Tentative
   events never count as busy time or raise conflicts. The Calendar toggle
   carries a searched place along. Open questions: should holds block
-  suggestions (they count as free today); booking-link availability isn't
-  in the mode yet (only in "List view"); travel-aware green and per-day
+  suggestions (they count as free today); travel-aware green and per-day
   detour ranking were planned, not built.
+- **Booking links in Suggest mode — branch `booking-ghost`, LOCAL ONLY, not
+  pushed (Dec 2026; Jacob is judging it first).** Paste a Calendly or cal.com
+  link in the Suggest bar → `useGhost` fetches their open starts
+  (`/api/booking`) and the green shrinks to times open on both calendars
+  (their starts that fit inside `rankWindows` free time); the length locks to
+  theirs, one time is picked (‹ › steps through them), and "Book on their
+  page ↗" deep-links to that slot. A slim blue bar marks "they're open,
+  you're not". cal.com is read via `api.cal.com/v2/slots` (org subdomains
+  and /team/ links handled) and its `?date=&month=&slot=` deep link is
+  verified. Not verified: a real Calendly link end to end in this mode and
+  Calendly's deep-link format (`/<user>/<event>/<ISO>?month=&date=`).
+  Vimcal, Google Calendar booking pages, SavvyCal etc. are recognised and
+  answered with "can't read these yet". Local demo only: the snapshot week
+  is in the past, so the dev proxy borrows their next not-yet-started week
+  (`demoShiftDays` / `realSlots`) — that code never runs in a deployed build.
 - The map stays mounted behind the calendar (`hidden` + `visible` prop) so a
   searched place, spots and zoom survive view switches — for everyone, not
   just ghost mode. A hidden Leaflet map needs `invalidateSize` and a deferred
   fit when it is shown again (MapView handles both).
 - iOS via Capacitor wrapper (auth foundation done — server code flow); needs
   Apple Developer account ($99/yr).
-- cal.com support in api/booking.js (Calendly only today).
 - Cross-device settings sync (decided Nov 2026, not yet): everything in
   prefs/settings is per-browser today (home, office, favorites, working
   hours, buffer, placements, overrides). Jacob wants the **database route**

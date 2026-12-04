@@ -169,9 +169,42 @@ export function fmtSlotTime(ms, off) {
 
 // ---------- booking links (Calendly / cal.com / Vimcal) ----------
 
+// Hosts that are booking pages. `supported` = the server proxy can read their
+// open times (api/booking.js); the rest are recognised so the app can say
+// "can't read these yet" instead of "that isn't a link".
+const BOOKING_HOSTS = [
+  [/^(www\.)?calendly\.com$/, 'calendly', true],
+  [/^([a-z0-9-]+\.)?cal\.com$/, 'cal', true], // incl. organisation subdomains: acme.cal.com
+  [/^book\.vimcal\.com$/, 'vimcal', false],
+  [/^calendar\.app\.google$/, 'google', false],
+  [/^calendar\.google\.com$/, 'google', false],
+  [/^(www\.)?savvycal\.com$/, 'savvycal', false],
+  [/^meetings(-[a-z0-9]+)?\.hubspot\.com$/, 'hubspot', false],
+  [/^(www\.)?zcal\.co$/, 'zcal', false],
+  [/^(www\.)?tidycal\.com$/, 'tidycal', false],
+  [/^outlook\.office(365)?\.com$/, 'outlook', false],
+];
+export const BOOKING_NAMES = {
+  calendly: 'Calendly', cal: 'cal.com', vimcal: 'Vimcal', google: 'Google Calendar',
+  savvycal: 'SavvyCal', hubspot: 'HubSpot', zcal: 'zcal', tidycal: 'TidyCal', outlook: 'Outlook',
+};
+
+// The first booking link in a piece of text — with or without "https://".
 export function detectBookingLink(text) {
-  const m = text.match(/https?:\/\/(?:www\.)?(calendly\.com|cal\.com|app\.cal\.com|book\.vimcal\.com|cal\.ai)[^\s>"')]+/i);
-  return m ? { url: m[0], provider: m[1].replace(/^(www\.|app\.|book\.)/, '').split('.')[0] } : null;
+  for (const m of (text || '').matchAll(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"')]*/gi)) {
+    let u;
+    try {
+      u = new URL(/^https?:\/\//i.test(m[0]) ? m[0] : `https://${m[0]}`);
+    } catch { continue; }
+    const host = u.hostname.toLowerCase();
+    const hit = BOOKING_HOSTS.find(([re]) => re.test(host));
+    if (!hit) continue;
+    // Google and Outlook host plenty that isn't a booking page
+    if (hit[1] === 'google' && host === 'calendar.google.com' && !/appointments/.test(u.pathname)) continue;
+    if (hit[1] === 'outlook' && !/bookwithme|\/book\//i.test(u.pathname)) continue;
+    return { url: u.href.replace(/[.,;:!?]+$/, ''), provider: hit[1], supported: hit[2] };
+  }
+  return null;
 }
 
 // Direct read of a booking page's availability. Expected to fail from a browser —

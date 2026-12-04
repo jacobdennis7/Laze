@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { parseMessage, rankWindows, rankSlots, fmtSlotTime, localMinutes, nearestCafe, placeEventTitle } from './suggest.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseMessage, rankWindows, rankSlots, fmtSlotTime, localMinutes, nearestCafe, placeEventTitle, detectBookingLink } from './suggest.js';
+import { track } from './analytics.js';
 import { eventsForDay, setTentative, FLIGHT_PRE_MIN, FLIGHT_POST_MIN } from './schedule.js';
 import { loadSettings } from './store.js';
 import { eachDay, fmtDayLong, fmtDayShort, minutesOfDay, toEpoch } from './time.js';
@@ -23,6 +24,12 @@ import { eachDay, fmtDayLong, fmtDayShort, minutesOfDay, toEpoch } from './time.
 //               date order; Meet here: exactly one — a click moves it)
 //   blocked   — time that looks empty but isn't offered (around a flight),
 //               drawn so the gap in the green explains itself
+//
+// With their booking link (Suggest only): the green shrinks to the times that
+// are open on BOTH calendars — their open starts that fit inside my free
+// time. The meeting length is theirs, exactly one time is picked, and the
+// action becomes "book it on their page". `theirOnly` marks when they are
+// open but I am not, so an empty week still explains itself.
 
 const MAX_SUGGESTED = 3;
 // Starts snap to a quarter-hour: on a half-hour grid a gap that fits the
@@ -57,8 +64,8 @@ export function placeLabel(place) {
     : place.name;
 }
 
-function deviceOffset() {
-  const mins = -new Date().getTimezoneOffset();
+function deviceOffset(at = new Date()) {
+  const mins = -at.getTimezoneOffset();
   const a = Math.abs(mins);
   return `${mins < 0 ? '-' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
 }
@@ -69,11 +76,67 @@ export function useGhost(range, dataVersion) {
   const [picks, setPicks] = useState([]); // slot ids (start time, epoch ms)
   // Meet here only: a time typed in by hand, which may sit outside the green.
   const [custom, setCustom] = useState(null); // { day, startMin }
+  // Their booking link, and what their page says is open in this range.
+  const [link, setLink] = useState(null); // { url, provider }
+  const [their, setTheir] = useState({ status: 'idle' }); // idle | loading | ok | error
+  const [retry, setRetry] = useState(0);
+  const ownDuration = useRef(null); // my length setting, put back when the link goes
+  const fetched = useRef(new Map()); // link+range → response, so paging back is instant
+  const knownLength = useRef(new Map()); // link → their meeting length, once seen
 
   // A pick is a specific time of a specific length in a specific range —
   // change either and the old picks no longer mean what the user chose.
   useEffect(() => { setPicks([]); }, [cfg.duration, range.start, range.end]);
   useEffect(() => { setCustom(null); }, [range.start, range.end]);
+
+  useEffect(() => {
+    if (!on || !link) return undefined;
+    const key = `${link.url}|${range.start}|${range.end}`;
+    let dead = false;
+    const apply = (js) => {
+      if (dead) return;
+      if (!js?.ok) {
+        setTheir({ status: 'error', reason: js?.reason || 'fetch_failed', provider: link.provider });
+        return;
+      }
+      if (js.durationMin) knownLength.current.set(link.url, js.durationMin);
+      const durationMin = js.durationMin || knownLength.current.get(link.url) || null;
+      setTheir({
+        status: 'ok', provider: link.provider, durationMin,
+        // realMs differs only in local dev, where a past demo week borrows a coming one
+        slots: js.slots.map((iso, i) => ({ ms: Date.parse(iso), realMs: Date.parse(js.realSlots?.[i] || iso) })),
+        demoShiftDays: js.demoShiftDays || 0,
+      });
+      // The meeting is as long as their page says it is.
+      if (durationMin) {
+        setCfg((c) => {
+          if (ownDuration.current == null) ownDuration.current = c.duration;
+          return c.duration === durationMin ? c : { ...c, duration: durationMin };
+        });
+      }
+    };
+    if (fetched.current.has(key)) {
+      apply(fetched.current.get(key));
+      return () => { dead = true; };
+    }
+    setTheir((t) => ({ status: 'loading', provider: link.provider, durationMin: t.durationMin }));
+    const q = new URLSearchParams({
+      url: link.url, start: range.start, end: range.end,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York',
+    });
+    fetch(`/api/booking?${q}`)
+      .then((r) => r.json())
+      .then((js) => {
+        if (js?.ok) fetched.current.set(key, js);
+        track('booking_link_checked', {
+          provider: link.provider, result: js?.ok ? 'auto' : js?.reason || 'error',
+          slots: js?.ok ? js.slots.length : 0, surface: 'ghost',
+        });
+        apply(js);
+      })
+      .catch(() => apply({ ok: false, reason: 'fetch_failed' }));
+    return () => { dead = true; };
+  }, [on, link, range.start, range.end, retry]);
 
   const model = useMemo(() => {
     if (!on) return null;
@@ -83,20 +146,72 @@ export function useGhost(range, dataVersion) {
     });
     const durMs = cfg.duration * 60000;
 
-    // Every viable start, best first, with where it sits on the calendar grid.
-    let slots = rankSlots(windows, cfg.duration, STEP_MIN).map(({ w, ms }) => {
+    // A start time, with where it sits on the calendar grid.
+    const shape = ({ w, ms, realMs }) => {
       const startMin = localMinutes(ms, w.offset);
       const from = fmtSlotTime(ms, w.offset);
       const to = fmtSlotTime(ms + durMs, w.offset);
       return {
-        id: ms, ms, w, day: w.day,
+        id: ms, ms, w, day: w.day, realMs: realMs ?? ms,
         startMin, endMin: startMin + cfg.duration,
         short: compactRange(from, to),
         label: `${fmtDayLong(w.day)}, ${from}–${to}`,
         chip: `${fmtDayShort(w.day)} ${from}`,
         detourMin: w.detourMin,
       };
-    });
+    };
+
+    let slots;
+    let theirOnly = []; // open for them, not for me
+    let theirTotal = 0;
+    if (!link) {
+      // Every viable start, best first.
+      slots = rankSlots(windows, cfg.duration, STEP_MIN).map(shape);
+    } else if (their.status !== 'ok') {
+      slots = []; // nothing is offered until their page has answered
+    } else {
+      // Their open starts that fit inside my free time. Ranked like my own:
+      // each free stretch's first time before any stretch's second, so the
+      // suggestions spread across the week.
+      const rangeStart = new Date(`${range.start}T00:00:00`).getTime() - 14 * 3600000;
+      const rangeEnd = new Date(`${range.end}T23:59:59`).getTime() + 14 * 3600000;
+      const theirs = their.slots.filter((t) => t.ms >= rangeStart && t.ms <= rangeEnd).sort((a, b) => a.ms - b.ms);
+      const perWindow = new Map();
+      const misses = [];
+      for (const t of theirs) {
+        const w = windows.find((x) => t.ms >= x.s && t.ms + durMs <= x.e);
+        if (!w) { misses.push(t); continue; }
+        if (!perWindow.has(w)) perWindow.set(w, []);
+        perWindow.get(w).push(t);
+      }
+      slots = windows
+        .flatMap((w, wi) => (perWindow.get(w) || []).map((t, ci) => ({ w, wi, ci, ...t })))
+        .sort((a, b) => a.ci - b.ci || a.wi - b.wi)
+        .map(shape);
+
+      // Where the misses sit on the grid: each needs the offset its day is shown in.
+      const days = eachDay(range.start, range.end);
+      const offOf = (day) => {
+        const w = windows.find((x) => x.day === day);
+        if (w) return w.offset;
+        const ev = eventsForDay(day)[0];
+        return ev && /[+-]\d{2}:\d{2}$/.test(ev.start) ? ev.start.slice(-6) : deviceOffset(new Date(`${day}T12:00:00`));
+      };
+      const placed = [];
+      for (const t of misses) {
+        const day = days.find((d) => isoAt(t.ms, offOf(d)).slice(0, 10) === d);
+        if (!day) continue;
+        const startMin = localMinutes(t.ms, offOf(day));
+        placed.push({ day, startMin, endMin: startMin + cfg.duration });
+      }
+      theirTotal = slots.length + placed.length;
+      placed.sort((a, b) => (a.day === b.day ? a.startMin - b.startMin : a.day < b.day ? -1 : 1));
+      for (const p of placed) {
+        const last = theirOnly[theirOnly.length - 1];
+        if (last && last.day === p.day && p.startMin <= last.endMin) last.endMin = Math.max(last.endMin, p.endMin);
+        else theirOnly.push({ key: `t${p.day}-${p.startMin}`, ...p });
+      }
+    }
 
     // "Thursday afternoon" means the meeting starts in the afternoon. The
     // engine only keeps free stretches that touch the asked part of the day,
@@ -111,17 +226,23 @@ export function useGhost(range, dataVersion) {
     // The wash covers exactly where a meeting can go: from the first viable
     // start to the last viable end of each free stretch — never a ragged raw
     // edge like 1:04pm, and nothing where a click couldn't place a time.
-    const wins = windows
-      .map((w) => {
-        const mine = slots.filter((s) => s.w === w);
-        if (!mine.length) return null;
-        return {
-          w, day: w.day,
-          startMin: Math.min(...mine.map((s) => s.startMin)),
-          endMin: Math.max(...mine.map((s) => s.endMin)),
-        };
-      })
-      .filter(Boolean);
+    // With their link the wash is cut down further, to each unbroken run of
+    // times that work for both — a gap in their availability is a gap in it.
+    const wins = windows.flatMap((w) => {
+      const mine = slots.filter((s) => s.w === w).sort((a, b) => a.startMin - b.startMin);
+      if (!mine.length) return [];
+      const runs = [];
+      for (const s of mine) {
+        const run = runs[runs.length - 1];
+        if (run && (!link || s.startMin <= run.endMin)) {
+          run.endMin = Math.max(run.endMin, s.endMin);
+          run.ids.add(s.id);
+        } else {
+          runs.push({ key: `${w.s}-${s.startMin}`, w, day: w.day, startMin: s.startMin, endMin: s.endMin, ids: new Set([s.id]) });
+        }
+      }
+      return runs;
+    });
 
     // Time a flight blocks around itself. It isn't on the calendar as an
     // event, so without this the missing green there looks like a mistake.
@@ -143,10 +264,10 @@ export function useGhost(range, dataVersion) {
     }`;
 
     const cafe = nearestCafe(cfg.them, cfg.them && cfg.them.lat > 39 ? 'NYC' : 'SF');
-    return { windows: wins, slots, blocked, rule, missedAsk, hints, cafe };
+    return { windows: wins, slots, blocked, rule, missedAsk, hints, cafe, theirOnly, theirTotal };
     // dataVersion re-runs this after a sync or a settings/override change
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, cfg, range, dataVersion]);
+  }, [on, cfg, range, dataVersion, link, their]);
 
   const durMs = cfg.duration * 60000;
   const clash = (a, b) => a.ms < b.ms + durMs && b.ms < a.ms + durMs;
@@ -206,9 +327,10 @@ export function useGhost(range, dataVersion) {
   );
 
   const clashesPick = (s) => picked.some((p) => p.id !== s.id && clash(p, s));
-  // Suggest: a new time can never land on an existing one. Meet here: there is
-  // only one time, so a click anywhere simply moves it.
-  const overlapsPick = cfg.here ? () => false : clashesPick;
+  // Suggest: a new time can never land on an existing one. Meet here, or
+  // booking on their page: there is only one time, so a click simply moves it.
+  const single = cfg.here || !!link;
+  const overlapsPick = single ? () => false : clashesPick;
 
   const suggested = [];
   for (const s of slots) {
@@ -219,7 +341,7 @@ export function useGhost(range, dataVersion) {
   suggested.sort((a, b) => a.ms - b.ms); // chosen by rank, offered in date order
 
   function toggle(id) {
-    if (cfg.here) {
+    if (single) {
       setCustom(null);
       setPicks(id === 'custom' || picks.includes(id) ? [] : [id]);
       return;
@@ -236,13 +358,59 @@ export function useGhost(range, dataVersion) {
 
   const reset = () => { setPicks([]); setCustom(null); };
 
+  // ---- their booking link ----
+  function clearLink() {
+    setLink(null);
+    setTheir({ status: 'idle' });
+    setPicks([]);
+    if (ownDuration.current != null) {
+      const mine = ownDuration.current;
+      ownDuration.current = null;
+      setCfg((c) => ({ ...c, duration: mine }));
+    }
+  }
+  // Returns whether the text held a link Laze can read.
+  function loadLink(text) {
+    const hit = detectBookingLink(text);
+    if (!hit || !hit.supported) {
+      clearLink();
+      setTheir({ status: 'error', reason: hit ? 'unsupported_provider' : 'not_a_link', provider: hit?.provider });
+      return false;
+    }
+    if (link?.url === hit.url) return true;
+    setPicks([]);
+    setTheir({ status: 'loading', provider: hit.provider });
+    setLink({ url: hit.url, provider: hit.provider });
+    return true;
+  }
+  // Their page, opened on the chosen time (their own form takes it from there).
+  function bookUrl(slot) {
+    if (!link) return null;
+    try {
+      const u = new URL(link.url);
+      if (!slot) return u.href;
+      const at = new Date(slot.realMs ?? slot.ms);
+      const p2 = (n) => String(n).padStart(2, '0');
+      const day = `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}`;
+      u.search = '';
+      u.searchParams.set('month', day.slice(0, 7));
+      u.searchParams.set('date', day);
+      if (link.provider === 'cal') u.searchParams.set('slot', at.toISOString());
+      else u.pathname = `${u.pathname.replace(/\/$/, '')}/${isoAt(at.getTime(), deviceOffset(at))}`;
+      return u.href;
+    } catch {
+      return link.url;
+    }
+  }
+
   return {
     on,
     // Suggest: the place is optional and starts empty.
-    enter: () => { reset(); setCfg((c) => ({ ...c, here: false, them: null, msg: '' })); setOn(true); },
+    enter: () => { reset(); clearLink(); setCfg((c) => ({ ...c, here: false, them: null, msg: '' })); setOn(true); },
     // Meet here: the place is the point. Cafés default to 45 min, other spots to an hour.
     enterHere: (place) => {
       reset();
+      clearLink();
       setCfg((c) => ({
         ...c, here: true, them: place, msg: '',
         duration: place.type === 'cafe' ? 45 : ['restaurant', 'bar'].includes(place.type) ? 60 : c.duration,
@@ -251,7 +419,7 @@ export function useGhost(range, dataVersion) {
     },
     // From Meet here: keep the place, but offer several times in a reply instead.
     toSuggest: () => { reset(); setCfg((c) => ({ ...c, here: false })); },
-    exit: () => { setOn(false); reset(); setCfg((c) => ({ ...c, here: false, them: null, msg: '' })); },
+    exit: () => { setOn(false); reset(); clearLink(); setCfg((c) => ({ ...c, here: false, them: null, msg: '' })); },
     cfg,
     set: (patch) => setCfg((c) => ({ ...c, ...patch })),
     picks,
@@ -269,5 +437,14 @@ export function useGhost(range, dataVersion) {
     missedAsk: model?.missedAsk || false,
     hints: model?.hints || null,
     cafe: model?.cafe || null,
+    // their booking link
+    link,
+    their: { ...their, total: model?.theirTotal || 0 },
+    theirOnly: model?.theirOnly || [],
+    single,
+    loadLink,
+    clearLink,
+    retryLink: () => setRetry((n) => n + 1),
+    bookUrl,
   };
 }

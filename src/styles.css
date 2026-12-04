@@ -735,6 +735,32 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
   background: var(--ok-bg); border: 1px solid #bfe0cd; border-radius: 999px; padding: 3px 10px;
 }
 .g-chip:hover { border-color: var(--ok); }
+/* their booking link: a paste field that becomes a chip once their page has answered */
+.g-tray-link { position: relative; flex: 1 1 170px; min-width: 150px; max-width: 250px; }
+.g-tray-link input {
+  width: 100%; box-sizing: border-box; font-family: inherit; font-size: 12.5px;
+  border: 1px solid var(--hairline-2); border-radius: 10px; padding: 6px 10px;
+  background: var(--surface); color: var(--ink);
+}
+.g-tray-link input:focus { outline: none; border-color: var(--accent); }
+.g-linked {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap;
+  font-size: 12.5px; font-weight: 700; color: var(--brand);
+  background: rgba(15, 45, 247, 0.07); border: 1px solid rgba(15, 45, 247, 0.28);
+  border-radius: 999px; padding: 4px 6px 4px 11px;
+}
+.g-linked button { all: unset; cursor: pointer; font-size: 11px; padding: 2px 5px; border-radius: 999px; }
+.g-linked button:hover { background: rgba(15, 45, 247, 0.14); }
+.g-step {
+  all: unset; cursor: pointer; font-size: 13px; font-weight: 700; line-height: 1; color: var(--ok);
+  border: 1px solid #bfe0cd; border-radius: 999px; padding: 4px 9px; background: var(--surface);
+}
+.g-step:hover { border-color: var(--ok); }
+.g-step[disabled] { opacity: 0.35; cursor: default; }
+.g-key {
+  display: inline-block; width: 4px; height: 12px; border-radius: 2px; vertical-align: -2px;
+  margin: 0 3px 0 1px; background: #6f82f9;
+}
 .g-tray-panel {
   display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; padding: 12px 14px 0;
   border-bottom: 1px solid var(--hairline); max-height: 36vh; overflow-y: auto;
@@ -775,6 +801,10 @@ a.pill-btn { text-decoration: none; }
   border-radius: 6px; background: rgba(46, 125, 84, 0.1); cursor: pointer; overflow: hidden;
 }
 .g-free:hover { background: rgba(46, 125, 84, 0.14); }
+/* with their booking link the green is scarce and small (often one 15-minute
+   time), so it is drawn stronger and outlined */
+.g-free.both { background: rgba(46, 125, 84, 0.2); box-shadow: inset 0 0 0 1px rgba(46, 125, 84, 0.45); }
+.g-free.both:hover { background: rgba(46, 125, 84, 0.28); }
 .g-outline, .g-suggested, .g-picked {
   box-sizing: border-box; border-radius: 6px; padding: 1px 6px;
   font-family: inherit; font-size: 10.5px; line-height: 1.35; font-weight: 700;
@@ -786,6 +816,12 @@ a.pill-btn { text-decoration: none; }
   border-radius: 6px; overflow: hidden; pointer-events: none;
   background: repeating-linear-gradient(135deg, rgba(110, 115, 120, 0.13) 0 5px, rgba(110, 115, 120, 0.04) 5px 10px);
   font-size: 10px; font-weight: 600; color: var(--muted); padding: 2px 6px; line-height: 1.3;
+}
+/* with their booking link: they're open, you're not — a slim bar on the column's edge */
+.g-theirs {
+  position: absolute; right: 5px; width: 4px; z-index: 7; box-sizing: border-box;
+  border-radius: 2px; background: #6f82f9; pointer-events: none;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.92); /* reads as this column's, over its tiles */
 }
 /* follows the pointer inside free time */
 .g-outline {
@@ -859,6 +895,13 @@ a.pill-btn { text-decoration: none; }
   .g-tray.suggest .g-tray-addr { flex: 1 1 110px; min-width: 0; }
   .g-tray.suggest .pill-btn { padding: 7px 11px; }
   .g-tray.suggest .pill-btn.primary { margin-left: 0; }
+  /* their booking link: a "Link" button beside the length swaps the address
+     field for the paste field; once read, its chip sits in the top row */
+  .g-tray.suggest .g-link-toggle { order: 0; padding: 6px 10px; font-size: 12px; }
+  .g-tray.suggest .g-link-toggle.on { border-color: var(--accent); color: var(--accent); }
+  .g-tray.suggest .g-linked { order: 0; }
+  .g-tray.suggest .g-tray-link { order: 3; flex: 1 1 110px; min-width: 0; max-width: none; }
+  .g-tray.suggest a.pill-btn.primary { margin-left: auto; }
   .g-tray-status { gap: 4px 10px; min-height: 0; }
   .g-status-text, .g-chosen { font-size: 12px; }
 }

@@ -7,6 +7,8 @@ import { DAY_START, DAY_END, PX_PER_MIN, yFor } from '../lib/calgrid.js';
 //   suggested   the engine's best few times, dashed — one click to take one
 //   picked      solid; removed only via its ✕
 //   blocked     hatched: time that looks empty but isn't offered (flights)
+//   theirs      (with their booking link) a slim bar down the column's edge:
+//               they're open then, you aren't — why the green isn't there
 // A time can never be dropped on top of another, and nothing is ever removed
 // except by its ✕ (here or on its chip in the bar).
 
@@ -35,7 +37,7 @@ function FreeWindow({ win, slots, ghost }) {
 
   return (
     <div
-      className="g-free"
+      className={`g-free${ghost.link ? ' both' : ''}`}
       style={block(win.startMin, win.endMin)}
       onMouseMove={(e) => setHoverId(slotAt(e)?.id ?? null)}
       onMouseLeave={() => setHoverId(null)}
@@ -44,7 +46,7 @@ function FreeWindow({ win, slots, ghost }) {
       {hover && (
         <span
           className="g-outline"
-          style={{ top: (hover.startMin - win.startMin) * PX_PER_MIN, height: ghost.cfg.duration * PX_PER_MIN - 2 }}
+          style={{ top: (hover.startMin - win.startMin) * PX_PER_MIN, height: Math.max(ghost.cfg.duration * PX_PER_MIN - 2, 14) }}
         >
           ＋ {hover.short}<Detour s={hover} />
         </span>
@@ -72,7 +74,15 @@ export default function GhostLayer({ day, ghost }) {
       {ghost.windows
         .filter((w) => w.day === day)
         .map((win) => (
-          <FreeWindow key={win.w.s} win={win} slots={daySlots.filter((s) => s.w === win.w)} ghost={ghost} />
+          <FreeWindow key={win.key} win={win} slots={daySlots.filter((s) => win.ids.has(s.id))} ghost={ghost} />
+        ))}
+
+      {ghost.theirOnly
+        .filter((b) => b.day === day)
+        .map((b) => ({ ...b, startMin: Math.max(b.startMin, DAY_START), endMin: Math.min(b.endMin, DAY_END) }))
+        .filter((b) => b.endMin > b.startMin)
+        .map((b) => (
+          <div key={b.key} className="g-theirs" style={block(b.startMin, b.endMin)} title="They're open here — you're not" />
         ))}
 
       {ghost.suggested.filter((s) => s.day === day).map((s) => (
