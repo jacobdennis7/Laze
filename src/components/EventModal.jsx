@@ -1,4 +1,5 @@
 import React from 'react';
+import { backdrop } from '../lib/backdrop.js';
 import { GIDS, CAL_EMAILS, PERSONAL_IDS, HOOD_COLORS } from '../data/events.js';
 import { calColor } from '../lib/colors.js';
 import { venueOf, gmapsPlace } from '../lib/geo.js';
@@ -32,7 +33,7 @@ export default function EventModal({ ev, onClose }) {
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div className="modal">
+      <div className="modal" {...backdrop(onClose)}>
         <div className="modal-card" style={{ width: 'min(440px, 100%)' }} role="dialog" aria-label={ev.title}>
           <div className="modal-head" style={{ borderLeft: `5px solid ${color}` }}>
             <h2>{ev.title}{ev.org ? <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {ev.org}</span> : null}</h2>

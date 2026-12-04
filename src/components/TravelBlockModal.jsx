@@ -1,4 +1,5 @@
 import React from 'react';
+import { backdrop } from '../lib/backdrop.js';
 import { gcalTemplate, MODE_ICON, MODE_LABEL } from '../lib/geo.js';
 import { fmtSlotTime } from '../lib/suggest.js';
 import { track } from '../lib/analytics.js';
@@ -37,7 +38,7 @@ export default function TravelBlockModal({ leg, day, onClose }) {
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div className="modal">
+      <div className="modal" {...backdrop(onClose)}>
         <div className="modal-card" style={{ width: 'min(430px, 100%)' }} role="dialog" aria-label="Add travel block">
           <div className="modal-head">
             <h2>Block travel time</h2>

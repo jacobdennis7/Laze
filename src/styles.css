@@ -39,7 +39,16 @@ a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.app { display: flex; flex-direction: column; height: 100%; height: 100dvh; }
+/* Added to the iPhone home screen, Laze runs full-screen: the page reaches
+   under the status bar / Dynamic Island and the home indicator. Keep every
+   control out of those strips (they are 0 in a normal browser tab), and paint
+   the top one dark so the white clock stays readable. */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+.app {
+  display: flex; flex-direction: column; height: 100%; height: 100dvh;
+  padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);
+  background: linear-gradient(#1c1e21, #1c1e21) top / 100% var(--safe-top) no-repeat;
+}
 
 /* ---------- top bar ---------- */
 .topbar {
@@ -334,6 +343,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
   position: fixed; top: 0; right: 0; bottom: 0; width: min(430px, 94vw); z-index: 1500;
   background: var(--surface); box-shadow: -8px 0 32px rgba(0, 0, 0, 0.16);
   display: flex; flex-direction: column;
+  padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);
 }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid var(--hairline); }
 .sheet-head h2 { margin: 0; font-size: 17px; }
@@ -356,7 +366,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 /* suggest modal */
 .modal {
   position: fixed; z-index: 1500; inset: 0; display: flex; align-items: flex-start; justify-content: center;
-  padding: 5vh 16px; overflow-y: auto;
+  padding: calc(5vh + var(--safe-top)) 16px calc(5vh + var(--safe-bottom)); overflow-y: auto;
 }
 .modal-card {
   background: var(--surface); border-radius: 16px; box-shadow: var(--shadow);
@@ -589,7 +599,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 .onboard-feats li { margin-bottom: 6px; }
 /* floating controls stay beneath the onboarding overlay */
 .main:has(.onboard) .itin-fab { display: none; }
-.onboard-card { max-height: calc(100dvh - 40px); overflow-y: auto; }
+.onboard-card { max-height: calc(100dvh - 40px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; }
 .onboard-card .pill-btn { margin: 0 auto; }
 .onboard-card .fine { margin: 12px 0 0; font-size: 11.5px; color: var(--muted); }
 .main { position: relative; }
@@ -603,6 +613,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
     border-left: none; border-top: 1px solid var(--hairline-2);
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.18);
+    padding-bottom: var(--safe-bottom);
     transform: translateY(105%);
     transition: transform 0.25s ease;
   }
@@ -612,7 +623,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
     position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
     z-index: 1150; box-shadow: var(--shadow);
   }
-  .modal { padding: 12px; }
+  .modal { padding: calc(12px + var(--safe-top)) 12px calc(12px + var(--safe-bottom)); }
   .modal-body { grid-template-columns: 1fr; }
   .modal-col + .modal-col { border-left: none; border-top: 1px solid var(--hairline); }
   /* comfortable thumb targets for the day filter on phones */
@@ -631,8 +642,8 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 
   /* range picker: fixed and centered so the whole month fits on screen */
   .popover {
-    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
-    width: min(94vw, 340px); max-height: calc(100dvh - 84px); overflow-y: auto;
+    position: fixed; top: calc(64px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+    width: min(94vw, 340px); max-height: calc(100dvh - 84px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto;
   }
 
   /* compact header: icons carry the meaning, labels hide, exactly 2 rows —

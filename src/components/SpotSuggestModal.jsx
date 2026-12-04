@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { backdrop } from '../lib/backdrop.js';
 import { freeWindows, eventsForDay } from '../lib/schedule.js';
 import { rankSlots, fmtSlotTime } from '../lib/suggest.js';
 import { gcalTemplate } from '../lib/geo.js';
@@ -72,7 +73,7 @@ export default function SpotSuggestModal({ spot, day, onClose, onSeeCalendar }) 
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div className="modal">
+      <div className="modal" {...backdrop(onClose)}>
         <div className="modal-card" style={{ width: 'min(430px, 100%)' }} role="dialog" aria-label={`Suggest a time at ${spot.name}`}>
           <div className="modal-head">
             <h2>{placeLabel(spot)}</h2>

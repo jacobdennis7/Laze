@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { backdrop } from '../lib/backdrop.js';
 import { getPlaces } from '../lib/prefs.js';
 import { loadSettings } from '../lib/store.js';
 import {
@@ -126,7 +127,7 @@ export default function SuggestModal({ range, onClose }) {
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div className="modal">
+      <div className="modal" {...backdrop(onClose)}>
         <div className="modal-card" role="dialog" aria-label="Suggest meeting times">
           <div className="modal-head">
             <h2>Suggest times &amp; a spot</h2>

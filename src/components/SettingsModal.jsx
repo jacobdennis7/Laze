@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { backdrop } from '../lib/backdrop.js';
 import { loadSettings, saveSettings, getState, resetToSnapshot } from '../lib/store.js';
 import { connect, listCalendars, isConnected, serverAuthEnabled, serverLogin, serverLogout } from '../lib/google.js';
 import { resetIdentity, track } from '../lib/analytics.js';
@@ -166,7 +167,7 @@ export default function SettingsModal({ onClose, onSync }) {
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div className="modal">
+      <div className="modal" {...backdrop(onClose)}>
         <div className="modal-card" style={{ width: 'min(560px, 100%)' }} role="dialog" aria-label="Connections">
           <div className="modal-head">
             <h2>Connections</h2>
