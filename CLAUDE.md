@@ -129,6 +129,15 @@ Google OAuth app (branding + calendar.readonly scope both approved).
   scopes, sealed in the session cookie — never from calendar data), and
   `api/auth/callback.js` records a server-authoritative `user_signed_up`.
   All of this is disclosed in privacy.html — keep that in sync.
+  Sessions created Aug 25–27 2026 (before identity capture) carry no email
+  and stay anonymous until that device signs out (Connections → Sign out,
+  v0.12.2) and reconnects; signing out resets the PostHog identity, so the
+  device's earlier anonymous events are not merged. `user_signed_up` fires
+  on every sign-in, not only the first — count people, not events.
+  PostHog's own **dead-click capture is on in the project settings** (it
+  overrides `autocapture: false`) and may carry clicked element text, which
+  could be a meeting title; unverified. Jacob chose to leave it on for now
+  (4 Dec 2026) — don't turn it off without asking.
 - Version in package.json; bump on each release; commit style: short scope
   line + wrapped body + `Co-Authored-By: Claude <model> <noreply@anthropic.com>`.
 
