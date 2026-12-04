@@ -4,7 +4,7 @@
   "description": "Your meetings on a map — travel times, conflicts, and smart scheduling replies.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#f7f7f5",
+  "background_color": "#ffffff",
   "theme_color": "#1c1e21",
   "icons": [
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
