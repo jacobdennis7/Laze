@@ -180,14 +180,16 @@ the page context with the bundle's key; referrer restrictions pass there).
   answered with "can't read these yet". Local demo only: the snapshot week
   is in the past, so the dev proxy borrows their next not-yet-started week
   (`demoShiftDays` / `realSlots`) — that code never runs in a deployed build.
-- **Header + map zoom — branch `nav-zoom`, LOCAL ONLY, not pushed (Dec
-  2026; Jacob is judging it).** Header: the Sync button is gone. The logo
+- **Header + map zoom (v0.13.0, Dec 2026 — shipped for Jacob to judge on
+  his phone).** Header: the Sync button is gone. The logo
   is home *and* refresh (`goHome` → quiet `doSync`), the calendar re-pulls
   quietly when the tab is looked at again after 10 min (`STALE_MS`), and
   the status chip still leads to "Sync now". The blue button keeps its
-  words on phones ("Find a time" — Jacob has NOT settled the name; only
-  the button and the mode's bar say it so far, settings/privacy copy still
-  say "Suggest"; rename everywhere once he picks). Map (MapView): the day
+  words on phones ("Find a time" — my recommendation, shipped so he can see
+  it; he has NOT confirmed the name. User-facing copy says "Find a time";
+  code, events and comments still say suggest. If he picks another name,
+  change the button, the bar title, two Connections labels, the EventModal
+  hint and privacy.html together). Map (MapView): the day
   is re-framed only when the day or its stops change (`fitSigRef`) — it
   used to re-frame on every live drive time, undoing any zoom. Opening a
   meeting (pin or itinerary row → `focusEvent`) flies to its neighbourhood

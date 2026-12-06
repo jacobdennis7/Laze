@@ -94,7 +94,7 @@ function FavoritesEditor() {
 
   return (
     <div className="field">
-      <label>Favorite spots — offered first in Suggest</label>
+      <label>Favorite spots — offered first when you find a time</label>
       {favs.map((f) => (
         <div className="fav-row" key={f.id}>
           <span>{CATS.find(([c]) => c === f.category)?.[1].split(' ')[0]} <b>{f.name}</b> <span style={{ color: 'var(--muted)' }}>· {f.hood}</span></span>
@@ -252,7 +252,7 @@ export default function SettingsModal({ onClose, onSync }) {
             </div>
 
             <div className="field">
-              <label>Working hours — Suggest only offers times inside these</label>
+              <label>Working hours — only times inside these are offered</label>
               <div className="field-row" style={{ alignItems: 'center', gap: 8 }}>
                 <select value={s.workStart} onChange={(e) => upd({ workStart: +e.target.value })} style={{ flex: 1 }}>
                   {minuteRange(5 * 60, 12 * 60).map((m) => <option key={m} value={m}>{fmtClock(m)}</option>)}

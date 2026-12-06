@@ -63,7 +63,7 @@ export default function EventModal({ ev, onClose, onSpotsNear }) {
                   'Video call — no travel'
                 ) : (
                   <>
-                    <span style={{ color: 'var(--alert)' }}>No location yet — use Suggest to pick a spot</span>
+                    <span style={{ color: 'var(--alert)' }}>No location yet — use Find a time to pick a spot</span>
                     {ev.locationText && (
                       <div style={{ color: 'var(--muted)', fontSize: 12.5 }}>Calendar says: “{ev.locationText}”</div>
                     )}
