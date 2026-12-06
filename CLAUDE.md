@@ -198,6 +198,10 @@ the page context with the bundle's key; referrer restrictions pass there).
   of saying "zoom in"; the event pop-up has "Spots near here"
   (`spotsNear`). A "⤢ Whole day" pill appears whenever the map isn't
   showing the whole day (`away`) — every automatic zoom has that undo.
+  Calendar (v0.13.1): a click on bare grid opens Find a time with the
+  nearest open start to that spot picked (`ghost.enterAt`, within 45 min;
+  a click on busy or out-of-hours time opens the mode with nothing
+  picked). Meetings and travel chips keep their own clicks.
   Deliberately not done: changing the default framing to drop the
   airport/home. Local dev has no Maps key, so Spots results can't be
   checked there (OSM fallback fails) — verify on laze.to after shipping.

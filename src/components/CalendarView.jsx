@@ -44,7 +44,7 @@ const COL_MIN_PX = 100;
 
 const SPANS = [[1, 'Day'], [3, '3 days'], [7, 'Week'], [0, 'Full range']];
 
-export default function CalendarView({ range, mode, onSelect, onTravel, ghost }) {
+export default function CalendarView({ range, mode, onSelect, onTravel, ghost, onEmpty }) {
   const allDays = eachDay(range.start, range.end);
   // View span: how many of the range's days show at once. Phones default to
   // 3 days (like the Google Calendar app); desktop shows the whole range.
@@ -136,7 +136,17 @@ export default function CalendarView({ range, mode, onSelect, onTravel, ghost })
           const packed = packColumns(evs);
           const legs = dayLegs(d, mode);
           return (
-            <div className="cal-col" key={d}>
+            <div
+              className={`cal-col${!ghost && onEmpty ? ' open' : ''}`}
+              key={d}
+              // Empty calendar is "find a time here": a click on the bare grid
+              // (not on a meeting or a travel chip) opens the mode at that time.
+              onClick={!ghost && onEmpty ? (e) => {
+                if (e.target !== e.currentTarget && !e.target.classList.contains('cal-hourline')) return;
+                const top = e.currentTarget.getBoundingClientRect().top;
+                onEmpty(d, Math.round(DAY_START + (e.clientY - top) / PX_PER_MIN));
+              } : undefined}
+            >
               {hours.map((h) => (
                 <div className="cal-hourline" key={h} style={{ top: yFor(h * 60) }} />
               ))}

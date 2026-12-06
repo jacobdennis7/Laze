@@ -76,6 +76,9 @@ export function useGhost(range, dataVersion) {
   const [picks, setPicks] = useState([]); // slot ids (start time, epoch ms)
   // Meet here only: a time typed in by hand, which may sit outside the green.
   const [custom, setCustom] = useState(null); // { day, startMin }
+  // A time asked for on the way in (a click on empty calendar), waiting for
+  // the mode to work out which starts are open.
+  const [want, setWant] = useState(null); // { day, startMin }
   // Their booking link, and what their page says is open in this range.
   const [link, setLink] = useState(null); // { url, provider }
   const [their, setTheir] = useState({ status: 'idle' }); // idle | loading | ok | error
@@ -273,6 +276,18 @@ export function useGhost(range, dataVersion) {
   const clash = (a, b) => a.ms < b.ms + durMs && b.ms < a.ms + durMs;
   const slots = model?.slots || [];
 
+  // Entered by clicking a spot on the calendar: that spot is when the meeting
+  // would start, so take the nearest start that is actually open — if one is
+  // close. A click on busy time just opens the mode, and the green shows why.
+  useEffect(() => {
+    if (!on || !want || !model) return;
+    const near = model.slots
+      .filter((s) => s.day === want.day)
+      .reduce((best, s) => (!best || Math.abs(s.startMin - want.startMin) < Math.abs(best.startMin - want.startMin) ? s : best), null);
+    if (near && Math.abs(near.startMin - want.startMin) <= 45) setPicks([near.id]);
+    setWant(null);
+  }, [on, want, model]);
+
   // The UTC offset a given day is displayed in: from its free time, else any
   // event that day, else this device.
   function offsetFor(day) {
@@ -407,6 +422,14 @@ export function useGhost(range, dataVersion) {
     on,
     // Suggest: the place is optional and starts empty.
     enter: () => { reset(); clearLink(); setCfg((c) => ({ ...c, here: false, them: null, msg: '' })); setOn(true); },
+    // Suggest, opened from a spot on the calendar: start with that time picked.
+    enterAt: (day, startMin) => {
+      reset();
+      clearLink();
+      setCfg((c) => ({ ...c, here: false, them: null, msg: '' }));
+      setWant({ day, startMin });
+      setOn(true);
+    },
     // Meet here: the place is the point. Cafés default to 45 min, other spots to an hour.
     enterHere: (place) => {
       reset();
@@ -419,7 +442,7 @@ export function useGhost(range, dataVersion) {
     },
     // From Meet here: keep the place, but offer several times in a reply instead.
     toSuggest: () => { reset(); setCfg((c) => ({ ...c, here: false })); },
-    exit: () => { setOn(false); reset(); clearLink(); setCfg((c) => ({ ...c, here: false, them: null, msg: '' })); },
+    exit: () => { setOn(false); setWant(null); reset(); clearLink(); setCfg((c) => ({ ...c, here: false, them: null, msg: '' })); },
     cfg,
     set: (patch) => setCfg((c) => ({ ...c, ...patch })),
     picks,

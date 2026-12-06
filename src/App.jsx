@@ -351,6 +351,10 @@ export default function App() {
             onSelect={setSelectedEvent}
             onTravel={(leg, d) => setTravelBlock({ leg, day: d })}
             ghost={ghost.on ? ghost : null}
+            onEmpty={GHOST ? (d, min) => {
+              ghost.enterAt(d, min);
+              track('suggest_opened', { surface: 'ghost', source: 'calendar' });
+            } : undefined}
           />
         )}
         {isEmpty && (

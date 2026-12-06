@@ -821,6 +821,8 @@ a.pill-btn { text-decoration: none; }
 .cal-wrap.suggesting .cal-ev.hold-ev,
 .cal-wrap.suggesting .cal-ev.ny-ev { opacity: 0.28; pointer-events: none; }
 .cal-wrap.suggesting .cal-travel { display: none; }
+/* bare calendar can be clicked to find a time there */
+.cal-col.open { cursor: pointer; }
 
 /* free time: a quiet wash that says "you can click here" */
 .g-free {
