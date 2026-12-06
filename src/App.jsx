@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_RANGE } from './data/events.js';
 import { eachDay, fmtDayShort, addDays } from './lib/time.js';
 import { findConflicts, dayLegs } from './lib/schedule.js';
@@ -23,6 +23,9 @@ import SuggestModal from './components/SuggestModal.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
 import EventModal from './components/EventModal.jsx';
 
+// A calendar older than this is refreshed when the tab is looked at again.
+const STALE_MS = 10 * 60 * 1000;
+
 export default function App() {
   const [range, setRange] = useState(DEFAULT_RANGE);
   const [view, setView] = useState('map');
@@ -43,6 +46,8 @@ export default function App() {
   const ghost = useGhost(range, `${store.version}.${pVersion}`);
   // The place currently selected in map search, reported by the map.
   const [mapPlace, setMapPlace] = useState(null);
+  // "Spots near here" from a meeting's pop-up: where the map should go and search.
+  const [spotsNear, setSpotsNear] = useState(null);
 
   // Meet here: once a time is chosen, the map and itinerary follow it to that
   // day, so going back to the map shows the meeting in that day's route.
@@ -102,7 +107,23 @@ export default function App() {
     setActiveDay(DEFAULT_RANGE.start);
     setHomeKey((k) => k + 1); // remounts the map: clears search/spots modes, refits
     track('home_clicked');
+    // Home also means "show me what's true now": the header has no Sync
+    // button any more, so the logo re-pulls the calendar (when one is connected).
+    if (store.source === 'live' && !store.syncing) doSync(undefined, { range: DEFAULT_RANGE, quiet: true });
   }
+
+  // Nobody should have to ask for fresh data: coming back to the tab after a
+  // while re-pulls the calendar quietly.
+  const lastSyncRef = useRef(0);
+  const syncRef = useRef(null);
+  syncRef.current = () => {
+    if (store.source === 'live' && !store.syncing && Date.now() - lastSyncRef.current > STALE_MS) doSync(undefined, { quiet: true });
+  };
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') syncRef.current(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   // Returning users sync with zero clicks. Server auth (deployed): the encrypted
   // session cookie mints a fresh token — works for months. Dev fallback: GIS.
@@ -129,12 +150,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function doSync(settings) {
+  // opts.range: sync around a range other than the one on screen (the logo
+  // resets the range and syncs in one go). opts.quiet: a background refresh —
+  // if the session has lapsed, do nothing rather than send someone to sign in.
+  async function doSync(settings, opts = {}) {
     const s = settings || loadSettings();
+    const around = opts.range || range;
     if (!isConnected()) {
       if (serverAuthEnabled) {
         // Try the cookie session first; if there is none, do the redirect sign-in.
         if (!(await serverToken())) {
+          if (opts.quiet) return;
           track('connect_started');
           serverLogin();
           return;
@@ -143,11 +169,11 @@ export default function App() {
         try {
           await connect(s.clientId, { silent: true });
         } catch {
-          setShowSettings(true);
+          if (!opts.quiet) setShowSettings(true);
           return;
         }
       } else {
-        setShowSettings(true);
+        if (!opts.quiet) setShowSettings(true);
         return;
       }
     }
@@ -155,12 +181,13 @@ export default function App() {
     try {
       const events = await fetchRange({
         calendarIds: s.calendars?.length ? s.calendars : ['primary'],
-        timeMin: `${addDays(range.start, -7)}T00:00:00Z`,
-        timeMax: `${addDays(range.end, 21)}T00:00:00Z`,
+        timeMin: `${addDays(around.start, -7)}T00:00:00Z`,
+        timeMax: `${addDays(around.end, 21)}T00:00:00Z`,
         tz: s.tz,
         mapsKey: s.mapsKey || null,
       });
       setLiveEvents(events);
+      lastSyncRef.current = Date.now();
       const firstConnect = !s.wasConnected;
       if (firstConnect) saveSettings({ ...s, wasConnected: true });
       track('sync_completed', { events: events.length, first_connect: firstConnect });
@@ -215,7 +242,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <a className="logo" href="/" onClick={goHome} aria-label="Laze — back to home" title="Back to home">
+          <a className="logo" href="/" onClick={goHome} aria-label="Laze — back to home and refresh" title="Back to home · refreshes your calendar">
             <Wordmark />
           </a>
           <button className="src-chip" onClick={() => setShowSettings(true)} title="Data source — click to manage connections">
@@ -253,10 +280,6 @@ export default function App() {
 
         <div className="spacer" />
 
-        <button className="pill-btn" onClick={() => doSync()} disabled={store.syncing} title={isConnected() ? 'Re-pull events from Google Calendar' : 'Connect Google Calendar'}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className={store.syncing ? 'spin' : ''}><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></svg>
-          <span className="btn-label">{store.syncing ? 'Syncing…' : 'Sync'}</span>
-        </button>
         <button className="pill-btn" onClick={() => { setShowConflicts(true); track('conflicts_opened', { count: conflicts.length }); }} aria-label={`${conflicts.length} conflicts`}>
           <span className={`badge${conflicts.length === 0 ? ' zero' : ''}`}>{conflicts.length}</span>
           <span className="btn-label">Conflicts</span>
@@ -265,7 +288,7 @@ export default function App() {
             drawn on the calendar/map) instead of opening the pop-up; the pop-up
             is still reachable from the bar as "List view". */}
         <button
-          className={`pill-btn primary${ghost.on ? ' active' : ''}`}
+          className={`pill-btn primary suggest-btn${ghost.on ? ' active' : ''}`}
           onClick={() => {
             if (!GHOST) { setShowSuggest(true); track('suggest_opened'); return; }
             if (ghost.on) { ghost.exit(); return; }
@@ -273,11 +296,11 @@ export default function App() {
             setView('cal');
             track('suggest_opened', { surface: 'ghost' });
           }}
-          aria-label="Suggest times"
+          aria-label="Find a time to meet"
           aria-pressed={GHOST ? ghost.on : undefined}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2L19 19M19 5l-2.8 2.8M7.8 16.2L5 19" /></svg>
-          <span className="btn-label">Suggest</span>
+          <span className="btn-label keep">Find a time</span>
         </button>
       </header>
 
@@ -298,6 +321,8 @@ export default function App() {
                 onTravel={(leg) => setTravelBlock({ leg, day: activeDay })}
                 onSelect={setSelectedEvent}
                 ghost={ghost.on ? ghost : null}
+                focusEvent={selectedEvent}
+                spotsNear={spotsNear}
               />
               <div className="day-chips" role="tablist" aria-label="Day">
                 {days.map((d, i) => (
@@ -370,7 +395,21 @@ export default function App() {
       {showConflicts && <ConflictsPanel conflicts={conflicts} onClose={() => setShowConflicts(false)} />}
       {showSuggest && <SuggestModal range={range} onClose={() => setShowSuggest(false)} />}
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} onSync={(s) => { setShowSettings(false); doSync(s); }} />}
-      {selectedEvent && <EventModal ev={selectedEvent} onClose={() => setSelectedEvent(null)} />}
+      {selectedEvent && (
+        <EventModal
+          ev={selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+          // "Spots near here": close the pop-up and search the map around this meeting
+          onSpotsNear={(v) => {
+            setSelectedEvent(null);
+            setShowItin(false);
+            if (ghost.on) ghost.exit();
+            setView('map');
+            setSpotsNear({ lat: v.lat, lng: v.lng, n: Date.now() });
+            track('spots_near_event');
+          }}
+        />
+      )}
       {spotSuggest && (
         <SpotSuggestModal
           spot={spotSuggest}

@@ -187,7 +187,7 @@ export default function SuggestTray({ ghost, view, onClassic }) {
       )}
 
       <div className="g-tray-bar">
-        <span className="g-tray-title">Suggest</span>
+        <span className="g-tray-title">Find a time</span>
         {link ? (
           <span className="g-linked" title={link.url}>
             {theirName}{their.durationMin ? ` · ${their.durationMin} min` : ''}

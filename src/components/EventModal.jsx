@@ -16,7 +16,7 @@ function gcalLink(ev) {
   return `https://www.google.com/calendar/event?eid=${eid}`;
 }
 
-export default function EventModal({ ev, onClose }) {
+export default function EventModal({ ev, onClose, onSpotsNear }) {
   const v = venueOf(ev);
   const color = calColor(ev) || (v ? HOOD_COLORS[v.hood] || '#5a6572' : ev.virtual ? '#8C929C' : '#C0473E');
   const gcal = gcalLink(ev);
@@ -101,6 +101,10 @@ export default function EventModal({ ev, onClose }) {
                 <a className="pill-btn" style={{ textDecoration: 'none' }} href={gmapsPlace(v)} target="_blank" rel="noreferrer">
                   Venue in Maps ↗
                 </a>
+              )}
+              {/* a real place you will be at: look for somewhere to meet around it */}
+              {onSpotsNear && v && !ev.tbd && !ev.virtual && ev.kind !== 'flight' && (
+                <button className="pill-btn" onClick={() => onSpotsNear(v)}>☕ Spots near here</button>
               )}
             </div>
           </div>

@@ -47,7 +47,12 @@ function deoverlap(stops) {
 // place, spots and the zoom survive a view switch; while hidden it has no
 // size, so framing is deferred until it is shown again.
 // `onPlaceFocus`: tells the app which place is selected in search (or null).
-export default function MapView({ day, mode, dataVersion, onSpotSuggest, onTravel, onSelect, ghost, visible = true, onPlaceFocus }) {
+// Stops this close together are one neighbourhood: tapping one frames them all.
+const NEAR_M = 1500;
+// Spots starts on the busiest part of the day: the stop with most others this close.
+const CLUSTER_M = 2000;
+
+export default function MapView({ day, mode, dataVersion, onSpotSuggest, onTravel, onSelect, ghost, visible = true, onPlaceFocus, focusEvent, spotsNear }) {
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const pendingFitRef = useRef(false); // a day was framed while hidden
@@ -71,6 +76,12 @@ export default function MapView({ day, mode, dataVersion, onSpotSuggest, onTrave
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
   const fitRef = useRef(null); // the pending "frame this day" call, if one is waiting on a zoom
+  const fitSigRef = useRef(''); // what the last framing was of — same again means leave the map alone
+  const fittingRef = useRef(false); // the map is moving because we framed it, not because the user did
+  const stopsRef = useRef([]); // this day's pins: { id, lat, lng, airport }
+  // The map no longer shows the whole day (the user moved it, or a tap zoomed
+  // in): offer the way back.
+  const [away, setAway] = useState(false);
   const genRef = useRef(0); // invalidates in-flight searches on toggle-off / re-search
   const spotCacheRef = useRef(new Map());
   const searchRef = useRef(null);
@@ -96,6 +107,9 @@ export default function MapView({ day, mode, dataVersion, onSpotSuggest, onTrave
     tileRef.current = L.tileLayer(TILES, { attribution: ATTR, maxZoom: 19 }).addTo(map);
     map.setView([37.7845, -122.41], 13);
     mapRef.current = map;
+    const moved = () => { if (!fittingRef.current) setAway(true); };
+    map.on('zoomend', moved);
+    map.on('dragend', moved);
     layerRef.current = L.layerGroup().addTo(map);
     spotLayerRef.current = L.layerGroup().addTo(map);
     searchLayerRef.current = L.layerGroup().addTo(map);
@@ -142,6 +156,10 @@ export default function MapView({ day, mode, dataVersion, onSpotSuggest, onTrave
     const airports = airportStops(day);
     const lodging = lodgingFor(day);
     const pts = [];
+    stopsRef.current = [
+      ...placed.map(({ ev, lat, lng }) => ({ id: ev.id, lat, lng })),
+      ...airports.map(({ ev, v }) => ({ id: ev.id, lat: v.lat, lng: v.lng, airport: true })),
+    ];
 
     if (lodging) {
       const lm = L.marker([lodging.lat, lodging.lng], {
@@ -279,16 +297,27 @@ export default function MapView({ day, mode, dataVersion, onSpotSuggest, onTrave
     // day right after the map opens) could lose to it and leave the map
     // framed on the previous day. An instant jump is always the latest one.
     const fit = () => {
+      fittingRef.current = true;
       if (pts.length > 1) {
         map.fitBounds(pts, { paddingTopLeft: [56, 56], paddingBottomRight: [labelRoom, 56], maxZoom: 15, animate: false });
       } else if (pts.length === 1) {
         map.setView(pts[0], 13, { animate: false });
       }
+      fittingRef.current = false;
+      setAway(false);
     };
+    // Frame the day when the day (or what is on it) changes — not on every
+    // redraw. This effect also runs when a live drive time arrives or the
+    // travel mode changes, and re-framing then would throw away a zoom the
+    // user (or a tap on a pin) just made.
+    const sig = `${day}|${labelRoom}|${pts.map((p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(';')}`;
+    const sameFrame = sig === fitSigRef.current;
+    fitSigRef.current = sig;
     // Leaflet also ignores any zoom requested while the user's own zoom is
     // still animating; in that case wait for it to finish.
     if (fitRef.current) map.off('zoomend', fitRef.current); // drop a superseded pending fit
     fitRef.current = fit;
+    if (sameFrame) return;
     if (!visibleRef.current) pendingFitRef.current = true; // no size to frame into yet
     else if (map._animatingZoom) map.once('zoomend', fit);
     else fit();
@@ -357,20 +386,99 @@ export default function MapView({ day, mode, dataVersion, onSpotSuggest, onTrave
   }
   searchRef.current = searchHere;
 
+  // Where Spots should open. Spots only means something at street scale, and
+  // getting there by hand from a whole-day view is a chore — so go there:
+  //   · the map still shows the whole day → the busiest part of that day;
+  //   · the user framed the map themselves → stay put, just close enough.
+  // null = search what is on screen.
+  function spotsStart() {
+    const map = mapRef.current;
+    const z = map.getZoom();
+    if (away) return z < 13 ? { center: map.getCenter(), zoom: 14 } : null;
+    if (z >= 14) return null;
+    const stops = stopsRef.current.filter((s) => !s.airport);
+    if (!stops.length) return null;
+    let best = [];
+    for (const a of stops) {
+      const here = L.latLng(a.lat, a.lng);
+      const group = stops.filter((b) => here.distanceTo([b.lat, b.lng]) <= CLUSTER_M);
+      if (group.length > best.length) best = group;
+    }
+    const b = L.latLngBounds(best.map((s) => [s.lat, s.lng]));
+    return { center: b.getCenter(), zoom: Math.max(14, Math.min(map.getBoundsZoom(b.pad(0.4)), 15)) };
+  }
+
+  // Turn Spots on, optionally travelling somewhere first; the search runs
+  // once the map has arrived.
+  function startSpots(go) {
+    const map = mapRef.current;
+    setSpotsOn(true);
+    genRef.current++;
+    tileRef.current.setUrl(TILES_DETAIL);
+    // Moving the map never auto-fetches (that's what rate-limited the free API);
+    // it just marks results stale so the "Search this area" chip appears.
+    if (map._spotsMove) map.off('moveend', map._spotsMove);
+    map._spotsMove = () => setSpotState((s) => (s === 'ok' || s === 'empty' || s === 'zoom' ? 'stale' : s));
+    if (map._spotsArrive) map.off('moveend', map._spotsArrive);
+    const arrived = () => { map._spotsArrive = null; searchRef.current(); map.on('moveend', map._spotsMove); };
+    const there = go && (map.getZoom() !== go.zoom || map.getCenter().distanceTo(go.center) > 30);
+    if (there) {
+      setSpotState('loading');
+      setAway(true);
+      map._spotsArrive = arrived;
+      map.once('moveend', arrived);
+      map.flyTo(go.center, go.zoom, { duration: 0.55 });
+    } else {
+      arrived();
+    }
+  }
+
+  // "Spots near here" from a meeting's pop-up.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!spotsNear || !map) return;
+    map.invalidateSize({ animate: false }); // the map may have just come back from the calendar
+    startSpots({ center: L.latLng(spotsNear.lat, spotsNear.lng), zoom: Math.max(map.getZoom(), 15) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spotsNear]);
+
+  // A meeting was opened (its pin, or its row in the itinerary): bring its
+  // neighbourhood into view, so closing the pop-up leaves the map there. Only
+  // ever zooms in — a view that is already closer is just re-centred if the
+  // pin is off screen.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!focusEvent || !map || !visibleRef.current) return;
+    const stop = stopsRef.current.find((s) => s.id === focusEvent.id);
+    if (!stop) return;
+    const here = L.latLng(stop.lat, stop.lng);
+    const near = stopsRef.current.filter((s) => here.distanceTo([s.lat, s.lng]) <= NEAR_M);
+    const b = L.latLngBounds(near.map((s) => [s.lat, s.lng]));
+    // 15 shows about a mile across on a phone: the streets around the meeting,
+    // and enough ground for Spots to find something
+    const want = Math.max(14, Math.min(map.getBoundsZoom(b.pad(0.5)), 15));
+    const now = map.getZoom();
+    if (now >= want) {
+      if (!map.getBounds().pad(-0.15).contains(here)) map.panTo(here, { duration: 0.4 });
+      return;
+    }
+    setAway(true);
+    map.flyTo(b.getCenter(), want, { duration: 0.5 });
+    track('map_zoomed_to_event');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusEvent?.id]);
+
   function toggleSpots() {
     const next = !spotsOn;
     setSpotsOn(next);
     const map = mapRef.current;
     genRef.current++; // kill anything in flight either way
     if (next) {
-      tileRef.current.setUrl(TILES_DETAIL);
-      searchRef.current();
-      // Moving the map never auto-fetches (that's what rate-limited the free API);
-      // it just marks results stale so the "Search this area" chip appears.
-      map._spotsMove = () => setSpotState((s) => (s === 'ok' || s === 'empty' || s === 'zoom' ? 'stale' : s));
-      map.on('moveend', map._spotsMove);
+      startSpots(spotsStart());
     } else {
       tileRef.current.setUrl(TILES);
+      // closed mid-flight: the search that was waiting for the map to arrive must not run
+      if (map._spotsArrive) { map.off('moveend', map._spotsArrive); map._spotsArrive = null; }
       if (map._spotsMove) map.off('moveend', map._spotsMove);
       spotLayerRef.current.clearLayers();
       setSpotState('idle');
@@ -451,6 +559,11 @@ export default function MapView({ day, mode, dataVersion, onSpotSuggest, onTrave
       <button className={`spots-toggle pill-btn${spotsOn ? ' on' : ''}`} onClick={toggleSpots}>
         {spotsOn ? '✕ Spots' : '☕ Spots'}
       </button>
+      {away && stopsRef.current.length > 0 && (
+        <button className="fit-day pill-btn" onClick={() => fitRef.current && fitRef.current()} title="Show every stop of this day">
+          ⤢ Whole day
+        </button>
+      )}
       {spotsOn && searchLabel && (
         <button
           className="search-area pill-btn"

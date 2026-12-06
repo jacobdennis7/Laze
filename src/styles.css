@@ -541,6 +541,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
   background: var(--surface);
 }
 .search-area:disabled { opacity: 0.75; cursor: default; }
+/* shown once the map no longer frames the whole day: the way back */
+.fit-day {
+  position: absolute; top: 58px; right: 12px; z-index: 900; box-shadow: var(--shadow);
+  font-size: 13px; background: var(--surface);
+}
 
 .custom-slot { border-top: 1px solid var(--hairline); margin-top: 14px; padding-top: 12px; }
 .custom-slot label {
@@ -642,6 +647,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
   .spots-toggle { top: auto; bottom: 84px; right: 14px; }
   .search-toggle { top: auto; bottom: 84px; right: auto; left: 14px; }
   .search-area { top: auto; bottom: 132px; left: 14px; transform: none; }
+  .fit-day { top: auto; bottom: 132px; right: 14px; }
   .map-search { top: 60px; }
   .search-card { bottom: 132px; left: 14px; max-width: calc(100% - 28px); }
 
@@ -655,6 +661,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
      the break pins row 1 = brand + chip + range, row 2 = all controls */
   .topbar-break { display: block; flex-basis: 100%; height: 0; }
   .btn-label { display: none; }
+  /* the one header action that keeps its words on a phone: an unlabelled icon
+     told nobody what it did. Its icon steps aside to make the room. */
+  .btn-label.keep { display: inline; }
+  .suggest-btn svg { display: none; }
+  .suggest-btn { padding: 8px 13px; white-space: nowrap; }
   .pill-btn { padding: 8px 11px; }
   .seg button { padding: 8px 11px; }
   .mode-seg button { padding: 7px 9px; font-size: 13px; }
@@ -920,4 +931,10 @@ a.pill-btn { text-decoration: none; }
   .g-tray.suggest a.pill-btn.primary { margin-left: auto; }
   .g-tray-status { gap: 4px 10px; min-height: 0; }
   .g-status-text, .g-chosen { font-size: 12px; }
+}
+
+/* very narrow phones: no room for the words — back to the icon */
+@media (max-width: 345px) {
+  .btn-label.keep { display: none; }
+  .suggest-btn svg { display: inline; }
 }

@@ -180,6 +180,25 @@ the page context with the bundle's key; referrer restrictions pass there).
   answered with "can't read these yet". Local demo only: the snapshot week
   is in the past, so the dev proxy borrows their next not-yet-started week
   (`demoShiftDays` / `realSlots`) — that code never runs in a deployed build.
+- **Header + map zoom — branch `nav-zoom`, LOCAL ONLY, not pushed (Dec
+  2026; Jacob is judging it).** Header: the Sync button is gone. The logo
+  is home *and* refresh (`goHome` → quiet `doSync`), the calendar re-pulls
+  quietly when the tab is looked at again after 10 min (`STALE_MS`), and
+  the status chip still leads to "Sync now". The blue button keeps its
+  words on phones ("Find a time" — Jacob has NOT settled the name; only
+  the button and the mode's bar say it so far, settings/privacy copy still
+  say "Suggest"; rename everywhere once he picks). Map (MapView): the day
+  is re-framed only when the day or its stops change (`fitSigRef`) — it
+  used to re-frame on every live drive time, undoing any zoom. Opening a
+  meeting (pin or itinerary row → `focusEvent`) flies to its neighbourhood
+  (stops within `NEAR_M`, zoom ≤ 15, never zooms out). Spots from a
+  whole-day view flies to the day's busiest cluster (`spotsStart`) instead
+  of saying "zoom in"; the event pop-up has "Spots near here"
+  (`spotsNear`). A "⤢ Whole day" pill appears whenever the map isn't
+  showing the whole day (`away`) — every automatic zoom has that undo.
+  Deliberately not done: changing the default framing to drop the
+  airport/home. Local dev has no Maps key, so Spots results can't be
+  checked there (OSM fallback fails) — verify on laze.to after shipping.
 - **iPhone home-screen app** (Dec 2026, first outside user reported a stuck
   pop-up): the status bar style is `default`, not `black-translucent` — the
   translucent one put the page under the clock and made iOS report a
